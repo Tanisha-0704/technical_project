@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mini Compiler — Interactive GUI</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0d14;
+    --bg2: #0f1520;
+    --bg3: #141c2e;
+    --border: #1e2d4a;
+    --accent: #00d4ff;
+    --accent2: #00ff88;
+    --accent3: #ff6b35;
+    --accent4: #a855f7;
+    --text: #c8d8f0;
+    --text-dim: #4a6080;
+    --text-muted: #2a3a55;
+    --tok-num: #f9c74f;
+    --tok-id: #90e0ef;
+    --tok-op: #ff6b6b;
+    --tok-paren: #a8edea;
+    --glow: 0 0 20px rgba(0,212,255,0.15);
+    --glow2: 0 0 30px rgba(0,255,136,0.12);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  /* Animated grid background */
+  body::before {
+    content:'';
+    position:fixed; inset:0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events:none; z-index:0;
+  }
+
+  .container { max-width: 1200px; margin: 0 auto; padding: 24px 20px; position:relative; z-index:1; }
+
+  /* ---- HEADER ---- */
+  header {
+    text-align: center;
+    padding: 32px 0 24px;
+    position: relative;
+  }
+  .header-badge {
+    display: inline-block;
+    font-size: 10px;
+    letter-spacing: 4px;
+    color: var(--accent);
+    text-transform: uppercase;
+    border: 1px solid rgba(0,212,255,0.3);
+    padding: 4px 16px;
+    border-radius: 2px;
+    margin-bottom: 16px;
+    animation: pulse-border 3s ease-in-out infinite;
+  }
+  @keyframes pulse-border {
+    0%,100%{border-color:rgba(0,212,255,0.3);box-shadow:none}
+    50%{border-color:rgba(0,212,255,0.7);box-shadow:0 0 10px rgba(0,212,255,0.2)}
+  }
+  h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(24px, 5vw, 44px);
+    font-weight: 900;
+    letter-spacing: 2px;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 50%, var(--accent4) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    filter: drop-shadow(0 0 20px rgba(0,212,255,0.4));
+    line-height: 1.1;
+  }
+  .subtitle {
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-top: 10px;
+  }
+  .pipeline {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 20px;
+  }
+  .pipe-step {
+    font-size: 10px;
+    padding: 4px 12px;
+    border-radius: 2px;
+    letter-spacing: 1px;
+    font-weight: 500;
+  }
+  .pipe-step:nth-child(odd) { background: rgba(0,212,255,0.1); color: var(--accent); border: 1px solid rgba(0,212,255,0.25); }
+  .pipe-step:nth-child(even) { background: rgba(0,255,136,0.1); color: var(--accent2); border: 1px solid rgba(0,255,136,0.25); }
+  .pipe-arrow { color: var(--text-muted); font-size: 14px; }
+
+  /* ---- INPUT PANEL ---- */
+  .input-panel {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 20px 24px;
+    margin: 24px 0 16px;
+    box-shadow: var(--glow);
+    position: relative;
+    overflow: hidden;
+  }
+  .input-panel::before {
+    content:''; position:absolute; top:0; left:0; right:0; height:2px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2), var(--accent4));
+  }
+  .input-label {
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .input-label::before { content:'▶'; font-size:8px; }
+
+  .expr-row {
+    display: flex;
+    gap: 10px;
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+  .expr-input {
+    flex: 1;
+    min-width: 240px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--accent2);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 16px;
+    padding: 12px 16px;
+    outline: none;
+    transition: border-color .2s, box-shadow .2s;
+    letter-spacing: 1px;
+  }
+  .expr-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(0,212,255,0.1), inset 0 0 20px rgba(0,212,255,0.04);
+  }
+  .expr-input::placeholder { color: var(--text-muted); font-size: 13px; }
+
+  .btn {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    padding: 12px 20px;
+    transition: all .2s;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #0066aa, #00aacc);
+    color: #fff;
+    box-shadow: 0 0 15px rgba(0,170,204,0.25);
+  }
+  .btn-primary:hover { transform:translateY(-1px); box-shadow: 0 0 25px rgba(0,212,255,0.4); }
+  .btn-secondary {
+    background: var(--bg3);
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+  }
+  .btn-secondary:hover { border-color: var(--accent4); color: var(--accent4); }
+  .btn-danger {
+    background: rgba(255,107,53,0.15);
+    color: var(--accent3);
+    border: 1px solid rgba(255,107,53,0.3);
+  }
+  .btn-danger:hover { background: rgba(255,107,53,0.25); }
+
+  /* ---- PHASE BUTTONS ---- */
+  .phases-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 12px 0;
+  }
+  .phase-btn {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 1px;
+    padding: 7px 14px;
+    border-radius: 3px;
+    cursor: pointer;
+    border: 1px solid;
+    background: transparent;
+    transition: all .2s;
+    font-weight: 500;
+  }
+  .phase-btn[data-ph="1"] { color:#f9c74f; border-color:rgba(249,199,79,0.35); }
+  .phase-btn[data-ph="1"]:hover { background:rgba(249,199,79,0.1); }
+  .phase-btn[data-ph="2"] { color:#90e0ef; border-color:rgba(144,224,239,0.35); }
+  .phase-btn[data-ph="2"]:hover { background:rgba(144,224,239,0.1); }
+  .phase-btn[data-ph="3"] { color:#ff6b6b; border-color:rgba(255,107,107,0.35); }
+  .phase-btn[data-ph="3"]:hover { background:rgba(255,107,107,0.1); }
+  .phase-btn[data-ph="4"] { color:#a855f7; border-color:rgba(168,85,247,0.35); }
+  .phase-btn[data-ph="4"]:hover { background:rgba(168,85,247,0.1); }
+  .phase-btn[data-ph="5"] { color:#00ff88; border-color:rgba(0,255,136,0.35); }
+  .phase-btn[data-ph="5"]:hover { background:rgba(0,255,136,0.1); }
+  .phase-btn[data-ph="7"] { color:#ff6b35; border-color:rgba(255,107,53,0.35); }
+  .phase-btn[data-ph="7"]:hover { background:rgba(255,107,53,0.1); }
+
+  /* ---- OUTPUT ---- */
+  .output-area {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: var(--glow2);
+    min-height: 300px;
+  }
+  .output-header {
+    background: var(--bg3);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .output-header-left { display:flex; align-items:center; gap:12px; }
+  .dot { width:10px; height:10px; border-radius:50%; }
+  .dot-r { background:#ff5f57; }
+  .dot-y { background:#ffbd2e; }
+  .dot-g { background:#28ca41; }
+  .output-title { font-size:10px; letter-spacing:3px; color:var(--text-dim); text-transform:uppercase; }
+
+  #output {
+    padding: 20px 24px;
+    font-size: 13px;
+    line-height: 1.9;
+    min-height: 260px;
+    overflow-y: auto;
+    max-height: 65vh;
+  }
+
+  /* ---- OUTPUT STYLING ---- */
+  .out-section-header {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 12px;
+    letter-spacing: 2px;
+    padding: 8px 14px;
+    border-radius: 3px;
+    margin: 18px 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .out-section-header.ph1 { background:rgba(249,199,79,0.08); color:#f9c74f; border-left: 3px solid #f9c74f; }
+  .out-section-header.ph2 { background:rgba(144,224,239,0.08); color:#90e0ef; border-left: 3px solid #90e0ef; }
+  .out-section-header.ph3 { background:rgba(255,107,107,0.08); color:#ff6b6b; border-left: 3px solid #ff6b6b; }
+  .out-section-header.ph4 { background:rgba(168,85,247,0.08); color:#a855f7; border-left: 3px solid #a855f7; }
+  .out-section-header.ph5 { background:rgba(0,255,136,0.08); color:#00ff88; border-left: 3px solid #00ff88; }
+
+  .out-expr-banner {
+    background: var(--bg3);
+    border: 1px solid rgba(0,212,255,0.2);
+    border-radius: 4px;
+    padding: 10px 16px;
+    color: var(--accent);
+    font-size: 15px;
+    letter-spacing: 1px;
+    margin-bottom: 16px;
+    word-break: break-all;
+  }
+  .out-expr-banner span { color: var(--text-dim); font-size:10px; letter-spacing:3px; margin-right:10px; }
+
+  /* Token table */
+  .token-table { width:100%; border-collapse:collapse; margin: 12px 0; font-size:12px; }
+  .token-table th { background: rgba(255,255,255,0.04); color: var(--text-dim); font-size:10px; letter-spacing:2px; padding:8px 12px; text-align:left; border-bottom:1px solid var(--border); }
+  .token-table td { padding:7px 12px; border-bottom:1px solid rgba(30,45,74,0.5); }
+  .token-table tr:hover td { background: rgba(0,212,255,0.03); }
+  .tok-tag {
+    display:inline-block;
+    padding: 2px 8px;
+    border-radius: 2px;
+    font-size:10px;
+    letter-spacing:1px;
+    font-weight:700;
+  }
+  .tok-NUM  { background:rgba(249,199,79,0.15); color:#f9c74f; }
+  .tok-IDENT{ background:rgba(144,224,239,0.15); color:#90e0ef; }
+  .tok-OP   { background:rgba(255,107,107,0.15); color:#ff6b6b; }
+  .tok-LP,.tok-RP { background:rgba(168,200,255,0.12); color:#a8c8ff; }
+  .tok-UNK  { background:rgba(255,107,53,0.2); color:#ff6b35; }
+
+  .token-stream {
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px 14px;
+    font-size: 11px;
+    line-height: 2;
+    word-break: break-all;
+    margin: 8px 0;
+  }
+  .ts-token { display:inline-block; margin: 2px 3px; padding: 1px 6px; border-radius: 2px; font-size:11px; }
+
+  /* Syntax result */
+  .result-valid { color: var(--accent2); font-weight:600; }
+  .result-invalid { color: var(--accent3); font-weight:600; }
+  .err-line { color: var(--accent3); font-size:12px; padding: 3px 0 3px 16px; border-left: 2px solid rgba(255,107,53,0.4); margin: 3px 0; }
+  .ok-line { color: var(--accent2); font-size:12px; }
+
+  /* Postfix table */
+  .postfix-table { width:100%; border-collapse:collapse; margin:10px 0; font-size:12px; }
+  .postfix-table th { background:rgba(255,255,255,0.04); color:var(--text-dim); font-size:10px; letter-spacing:2px; padding:8px 12px; text-align:left; border-bottom:1px solid var(--border); }
+  .postfix-table td { padding:7px 12px; border-bottom:1px solid rgba(30,45,74,0.4); font-family:'JetBrains Mono',monospace; }
+  .postfix-table tr:hover td { background:rgba(255,107,107,0.03); }
+  .postfix-result {
+    margin-top:10px;
+    background:rgba(255,107,107,0.07);
+    border:1px solid rgba(255,107,107,0.2);
+    border-radius:4px;
+    padding:10px 16px;
+  }
+  .postfix-result strong { color:#ff6b6b; }
+
+  /* TAC table */
+  .tac-table { width:100%; border-collapse:collapse; margin:10px 0; font-size:12px; }
+  .tac-table th { background:rgba(255,255,255,0.04); color:var(--text-dim); font-size:10px; letter-spacing:2px; padding:8px 12px; text-align:left; border-bottom:1px solid var(--border); }
+  .tac-table td { padding:7px 12px; border-bottom:1px solid rgba(30,45,74,0.4); }
+  .tac-table tr:hover td { background:rgba(168,85,247,0.04); }
+  .tac-temp { color:#a855f7; font-weight:700; }
+  .tac-op { color:#ff6b6b; font-weight:700; font-size:16px; }
+  .tac-code-block {
+    background: rgba(0,0,0,0.4);
+    border: 1px solid rgba(168,85,247,0.2);
+    border-radius:4px;
+    padding:12px 16px;
+    margin-top:10px;
+  }
+  .tac-code-line { color:#c8b3f5; font-size:13px; margin:4px 0; }
+  .tac-code-line .tac-temp-inline { color:#a855f7; }
+  .tac-code-line .tac-op-inline { color:#ff6b6b; margin: 0 6px; }
+
+  /* Eval */
+  .eval-step { font-size:12px; padding: 4px 0; color: var(--text); }
+  .eval-step .push { color: var(--accent2); }
+  .eval-step .calc { color: var(--accent); }
+  .eval-result {
+    margin-top: 14px;
+    background: linear-gradient(135deg, rgba(0,255,136,0.08), rgba(0,212,255,0.06));
+    border: 1px solid rgba(0,255,136,0.3);
+    border-radius:6px;
+    padding: 16px 20px;
+    text-align: center;
+    box-shadow: 0 0 30px rgba(0,255,136,0.07);
+  }
+  .eval-result .final-label { font-size:10px; letter-spacing:3px; color:var(--text-dim); text-transform:uppercase; }
+  .eval-result .final-value { font-family:'Orbitron',sans-serif; font-size:32px; color: var(--accent2); margin-top:6px; font-weight:700; text-shadow: 0 0 20px rgba(0,255,136,0.5); }
+
+  /* Completion banner */
+  .completion-banner {
+    margin-top: 20px;
+    padding: 12px 20px;
+    background: linear-gradient(135deg, rgba(0,212,255,0.06), rgba(0,255,136,0.04));
+    border: 1px solid rgba(0,212,255,0.2);
+    border-radius:4px;
+    font-size:12px;
+    text-align:center;
+    letter-spacing:2px;
+    color: var(--accent);
+    text-transform:uppercase;
+  }
+  .abort-banner {
+    margin-top:16px;
+    padding:10px 16px;
+    background:rgba(255,107,53,0.08);
+    border:1px solid rgba(255,107,53,0.25);
+    border-radius:4px;
+    color:var(--accent3);
+    font-size:12px;
+    letter-spacing:1px;
+  }
+
+  /* info line */
+  .info-line { color: var(--accent); font-size:12px; padding:3px 0 3px 14px; border-left:2px solid rgba(0,212,255,0.3); margin:3px 0; }
+  .dim { color: var(--text-dim); }
+
+  /* --- QUICK EXAMPLES --- */
+  .examples-row {
+    display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 4px;
+  }
+  .example-chip {
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px;
+    padding: 5px 12px;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    cursor:pointer;
+    color: var(--text-dim);
+    transition: all .15s;
+    letter-spacing:0.5px;
+  }
+  .example-chip:hover { border-color: var(--accent4); color: var(--accent4); background: rgba(168,85,247,0.07); }
+
+  /* scrollbar */
+  #output::-webkit-scrollbar { width:4px; }
+  #output::-webkit-scrollbar-track { background:transparent; }
+  #output::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
+  /* fade-in animation for output sections */
+  .fade-in { animation: fadeIn .3s ease-out both; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:none} }
+
+  /* status indicator */
+  .status-dot { width:6px; height:6px; border-radius:50%; display:inline-block; margin-right:6px; }
+  .status-ok { background: var(--accent2); box-shadow: 0 0 6px var(--accent2); }
+  .status-err { background: var(--accent3); box-shadow: 0 0 6px var(--accent3); }
+  .status-info { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+
+  @media (max-width: 600px) {
+    .expr-row { flex-direction: column; }
+    .btn { width:100%; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="header-badge">Compiler Design Project</div>
+    <h1>MINI COMPILER</h1>
+    <div class="subtitle">Interactive Expression Analyser & Evaluator</div>
+    <div class="pipeline">
+      <span class="pipe-step">Lexer</span>
+      <span class="pipe-arrow">→</span>
+      <span class="pipe-step">Parser</span>
+      <span class="pipe-arrow">→</span>
+      <span class="pipe-step">Postfix</span>
+      <span class="pipe-arrow">→</span>
+      <span class="pipe-step">TAC</span>
+      <span class="pipe-arrow">→</span>
+      <span class="pipe-step">Evaluate</span>
+    </div>
+  </header>
+
+  <div class="input-panel">
+    <div class="input-label">Expression Input</div>
+    <div class="expr-row">
+      <input class="expr-input" id="exprInput" type="text" placeholder="e.g.  3 + 5 * 2   or   a + b * (c - d)" spellcheck="false" autocomplete="off">
+      <button class="btn btn-primary" onclick="runPhase(0)">▶  COMPILE ALL</button>
+      <button class="btn btn-danger" onclick="clearOutput()">✕ CLEAR</button>
+    </div>
+    <div style="margin-top:14px;">
+      <div class="dim" style="font-size:10px;letter-spacing:2px;text-transform:uppercase;margin-bottom:8px;">Run Individual Phase:</div>
+      <div class="phases-row">
+        <button class="phase-btn" data-ph="1" onclick="runPhase(1)">① LEXICAL</button>
+        <button class="phase-btn" data-ph="2" onclick="runPhase(2)">② SYNTAX</button>
+        <button class="phase-btn" data-ph="3" onclick="runPhase(3)">③ INFIX→POSTFIX</button>
+        <button class="phase-btn" data-ph="4" onclick="runPhase(4)">④ TAC</button>
+        <button class="phase-btn" data-ph="5" onclick="runPhase(5)">⑤ EVALUATE</button>
+        <button class="phase-btn" data-ph="7" onclick="runTests()">⚡ TEST CASES</button>
+      </div>
+    </div>
+    <div style="margin-top:12px;">
+      <div class="dim" style="font-size:10px;letter-spacing:2px;text-transform:uppercase;margin-bottom:8px;">Quick Examples:</div>
+      <div class="examples-row" id="examplesRow"></div>
+    </div>
+  </div>
+
+  <div class="output-area">
+    <div class="output-header">
+      <div class="output-header-left">
+        <div class="dot dot-r"></div><div class="dot dot-y"></div><div class="dot dot-g"></div>
+        <div class="output-title">Compiler Output</div>
+      </div>
+      <div id="statusBadge" style="font-size:10px;letter-spacing:2px;color:var(--text-dim);">READY</div>
+    </div>
+    <div id="output">
+      <div style="color:var(--text-dim);font-size:12px;padding:20px 0;text-align:center;letter-spacing:2px;">
+        — Enter an expression and press COMPILE ALL —
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ====================== COMPILER ENGINE ======================
+
+const EXAMPLES = [
+  "3 + 5 * 2",
+  "(3 + 5) * 2",
+  "10 / 2 + 3 * 4 - 1",
+  "a + b * (c - d) / e",
+  "2 ^ 3 ^ 2",
+  "3 + * 5",
+  "10 / 0"
+];
+
+// Populate examples
+document.getElementById('examplesRow').innerHTML = EXAMPLES.map(e =>
+  `<button class="example-chip" onclick="loadExample(this)">${e}</button>`
+).join('');
+
+function loadExample(btn) {
+  document.getElementById('exprInput').value = btn.textContent;
+  document.getElementById('exprInput').focus();
+}
+
+// ---- Tokenizer ----
+function tokenize(expr) {
+  const tokens = [];
+  let i = 0;
+  const n = expr.length;
+  while (i < n) {
+    if (/\s/.test(expr[i])) { i++; continue; }
+    if (/\d/.test(expr[i]) || (expr[i] === '.' && i+1 < n && /\d/.test(expr[i+1]))) {
+      let v = ''; let hasDot = false;
+      while (i < n && (/\d/.test(expr[i]) || (expr[i] === '.' && !hasDot))) {
+        if (expr[i] === '.') hasDot = true;
+        v += expr[i++];
+      }
+      tokens.push({ type:'NUMBER', value:v });
+    } else if (/[a-zA-Z_]/.test(expr[i])) {
+      let v = '';
+      while (i < n && /[a-zA-Z0-9_]/.test(expr[i])) v += expr[i++];
+      tokens.push({ type:'IDENTIFIER', value:v });
+    } else if ('+-*/%^'.includes(expr[i])) {
+      tokens.push({ type:'OPERATOR', value:expr[i++] });
+    } else if (expr[i] === '(') {
+      tokens.push({ type:'LPAREN', value:'(' }); i++;
+    } else if (expr[i] === ')') {
+      tokens.push({ type:'RPAREN', value:')' }); i++;
+    } else {
+      tokens.push({ type:'UNKNOWN', value:expr[i++] });
+    }
+  }
+  return tokens;
+}
+
+// ---- Precedence ----
+function prec(op) {
+  if (op==='+' || op==='-') return 1;
+  if (op==='*' || op==='/' || op==='%') return 2;
+  if (op==='^') return 3;
+  return 0;
+}
+function isOp(c) { return '+-*/%^'.includes(c); }
+
+// ---- Infix → Postfix ----
+function infixToPostfix(tokens) {
+  const out = [];
+  const opStack = [];
+  const steps = [];
+  for (const t of tokens) {
+    if (t.type === 'NUMBER' || t.type === 'IDENTIFIER') {
+      out.push(t.value);
+    } else if (t.type === 'LPAREN') {
+      opStack.push('(');
+    } else if (t.type === 'RPAREN') {
+      while (opStack.length && opStack[opStack.length-1] !== '(')
+        out.push(opStack.pop());
+      if (opStack.length) opStack.pop();
+    } else if (t.type === 'OPERATOR') {
+      const c = t.value;
+      while (opStack.length && opStack[opStack.length-1] !== '(' &&
+        ((c!=='^' && prec(opStack[opStack.length-1]) >= prec(c)) ||
+         (c==='^' && prec(opStack[opStack.length-1]) > prec(c))))
+        out.push(opStack.pop());
+      opStack.push(c);
+    }
+    steps.push({ token:t.value, stack:[...opStack], output:[...out] });
+  }
+  while (opStack.length) { out.push(opStack.pop()); }
+  return { postfix: out, steps };
+}
+
+// ---- Syntax Check ----
+function syntaxCheck(tokens) {
+  const errors = [];
+  let depth = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const cur = tokens[i].type, val = tokens[i].value;
+    const prev = i > 0 ? tokens[i-1].type : null;
+    const next = i < tokens.length-1 ? tokens[i+1].type : null;
+    if (cur === 'LPAREN') depth++;
+    if (cur === 'RPAREN') {
+      depth--;
+      if (depth < 0) { errors.push(`Unexpected ')' at token ${i+1}`); depth = 0; }
+    }
+    if (i === 0 && cur === 'OPERATOR') errors.push(`Expression cannot start with operator '${val}'`);
+    if (i === tokens.length-1 && cur === 'OPERATOR') errors.push(`Expression cannot end with operator '${val}'`);
+    if (cur === 'OPERATOR' && prev === 'OPERATOR') errors.push(`Consecutive operators at tokens ${i} and ${i+1}`);
+    if (cur === 'OPERATOR' && next !== 'NUMBER' && next !== 'IDENTIFIER' && next !== 'LPAREN')
+      errors.push(`Operator '${val}' at token ${i+1} has no right operand`);
+    if (cur === 'LPAREN' && next === 'RPAREN') errors.push(`Empty parentheses at token ${i+1}`);
+    if ((cur==='NUMBER'||cur==='IDENTIFIER') && (prev==='NUMBER'||prev==='IDENTIFIER'))
+      errors.push(`Missing operator between tokens ${i} and ${i+1}`);
+  }
+  if (depth > 0) errors.push(`${depth} unclosed parenthesis(es)`);
+  return errors;
+}
+
+// ---- TAC Generation ----
+function generateTAC(postfix) {
+  const stack = [];
+  const instructions = [];
+  let tmp = 1;
+  for (const tok of postfix) {
+    if (!isOp(tok) || tok.length > 1) {
+      stack.push(tok);
+    } else {
+      const op2 = stack.pop();
+      const op1 = stack.pop();
+      const res = `t${tmp++}`;
+      instructions.push({ result:res, op1, operator:tok, op2 });
+      stack.push(res);
+    }
+  }
+  return instructions;
+}
+
+// ---- Evaluate ----
+function evaluate(postfix) {
+  const stack = [];
+  const steps = [];
+  for (const tok of postfix) {
+    if (!isOp(tok)) {
+      const v = parseFloat(tok);
+      stack.push(v);
+      steps.push({ type:'push', value:tok, num:v });
+    } else {
+      const b = stack.pop(), a = stack.pop();
+      let r;
+      if (tok==='+') r=a+b;
+      else if (tok==='-') r=a-b;
+      else if (tok==='*') r=a*b;
+      else if (tok==='/') {
+        if (b===0) return { error:'Division by zero!' };
+        r=a/b;
+      } else if (tok==='%') {
+        if (b===0) return { error:'Modulus by zero!' };
+        r=(Math.trunc(a)%Math.trunc(b));
+      } else if (tok==='^') {
+        r=Math.pow(a,b);
+      }
+      stack.push(r);
+      steps.push({ type:'calc', a, op:tok, b, r });
+    }
+  }
+  return { result: stack[0], steps };
+}
+
+// ====================== RENDERING ======================
+
+function tokClass(type) {
+  if (type==='NUMBER') return 'tok-NUM';
+  if (type==='IDENTIFIER') return 'tok-IDENT';
+  if (type==='OPERATOR') return 'tok-OP';
+  if (type==='LPAREN'||type==='RPAREN') return 'tok-LP';
+  return 'tok-UNK';
+}
+
+function renderLexical(tokens, expr) {
+  let html = `<div class="out-section-header ph1 fade-in">① LEXICAL ANALYSIS</div>`;
+  html += `<div class="out-expr-banner fade-in"><span>INPUT</span>${escHtml(expr)}</div>`;
+  if (tokens.length === 0) return html + `<div class="err-line">No tokens found.</div>`;
+  html += `<table class="token-table fade-in"><thead><tr><th>#</th><th>TYPE</th><th>VALUE</th></tr></thead><tbody>`;
+  tokens.forEach((t,i) => {
+    html += `<tr><td class="dim">${i+1}</td><td><span class="tok-tag ${tokClass(t.type)}">${t.type}</span></td><td>${escHtml(t.value)}</td></tr>`;
+  });
+  html += `</tbody></table>`;
+  html += `<div class="token-stream fade-in"><span class="dim" style="font-size:10px;letter-spacing:2px;text-transform:uppercase;margin-right:10px;">TOKEN STREAM</span>`;
+  tokens.forEach(t => {
+    html += `<span class="ts-token tok-tag ${tokClass(t.type)}">${t.type}(<b>${escHtml(t.value)}</b>)</span>`;
+  });
+  html += `</div>`;
+  const hasUnk = tokens.some(t=>t.type==='UNKNOWN');
+  html += hasUnk
+    ? `<div class="err-line fade-in"><span class="status-dot status-err"></span>Unknown tokens found — check input</div>`
+    : `<div class="ok-line fade-in"><span class="status-dot status-ok"></span>Tokenization complete — ${tokens.length} token(s)</div>`;
+  return html;
+}
+
+function renderSyntax(errors) {
+  let html = `<div class="out-section-header ph2 fade-in">② SYNTAX ANALYSIS</div>`;
+  if (errors.length === 0) {
+    html += `<div class="ok-line fade-in"><span class="status-dot status-ok"></span><span class="result-valid">✔  VALID EXPRESSION — No syntax errors found</span></div>`;
+  } else {
+    html += `<div class="err-line fade-in" style="margin-bottom:4px;"><span class="status-dot status-err"></span><span class="result-invalid">✘  INVALID — ${errors.length} error(s) found</span></div>`;
+    errors.forEach(e => {
+      html += `<div class="err-line fade-in">⚠ ${escHtml(e)}</div>`;
+    });
+  }
+  return html;
+}
+
+function renderPostfix(steps, postfixArr) {
+  let html = `<div class="out-section-header ph3 fade-in">③ INFIX → POSTFIX CONVERSION</div>`;
+  html += `<table class="postfix-table fade-in"><thead><tr><th>STEP</th><th>TOKEN</th><th>STACK</th><th>OUTPUT</th></tr></thead><tbody>`;
+  steps.forEach((s,i) => {
+    const stack = s.stack.length ? s.stack.join(' ') : '—';
+    const out = s.output.length ? s.output.join(' ') : '—';
+    html += `<tr><td class="dim">${i+1}</td><td style="color:var(--accent)">${escHtml(s.token)}</td><td style="color:#f9c74f">${escHtml(stack)}</td><td style="color:var(--accent2)">${escHtml(out)}</td></tr>`;
+  });
+  html += `</tbody></table>`;
+  const pfStr = postfixArr.join(' ');
+  html += `<div class="postfix-result fade-in"><strong>POSTFIX:</strong>  <span style="color:var(--text);font-size:15px;margin-left:10px;letter-spacing:2px">${escHtml(pfStr)}</span></div>`;
+  return html;
+}
+
+function renderTAC(instructions) {
+  let html = `<div class="out-section-header ph4 fade-in">④ THREE-ADDRESS CODE (Intermediate)</div>`;
+  if (instructions.length === 0) {
+    html += `<div class="info-line fade-in">No operations to generate.</div>`;
+    return html;
+  }
+  html += `<table class="tac-table fade-in"><thead><tr><th>TEMP</th><th>OPERAND 1</th><th>OP</th><th>OPERAND 2</th></tr></thead><tbody>`;
+  instructions.forEach(ins => {
+    html += `<tr><td class="tac-temp">${ins.result}</td><td>${escHtml(ins.op1)}</td><td class="tac-op">${ins.operator}</td><td>${escHtml(ins.op2)}</td></tr>`;
+  });
+  html += `</tbody></table>`;
+  html += `<div class="tac-code-block fade-in">`;
+  instructions.forEach(ins => {
+    html += `<div class="tac-code-line"><span class="tac-temp-inline">${ins.result}</span> = ${escHtml(ins.op1)} <span class="tac-op-inline">${ins.operator}</span> ${escHtml(ins.op2)}</div>`;
+  });
+  html += `</div>`;
+  return html;
+}
+
+function renderEval(tokens, postfixArr) {
+  let html = `<div class="out-section-header ph5 fade-in">⑤ EXPRESSION EVALUATION</div>`;
+  const hasIdent = tokens.some(t=>t.type==='IDENTIFIER');
+  if (hasIdent) {
+    const ids = tokens.filter(t=>t.type==='IDENTIFIER').map(t=>t.value);
+    html += `<div class="info-line fade-in"><span class="status-dot status-info"></span>Expression contains identifiers: <b>${[...new Set(ids)].join(', ')}</b> — numeric evaluation skipped.</div>`;
+    return html;
+  }
+  const res = evaluate(postfixArr);
+  if (res.error) {
+    html += `<div class="err-line fade-in"><span class="status-dot status-err"></span>${escHtml(res.error)}</div>`;
+    return html;
+  }
+  res.steps.forEach(s => {
+    if (s.type === 'push') html += `<div class="eval-step fade-in"><span class="dim">Push</span>  <span class="push">${escHtml(s.value)}</span>  <span class="dim">→ stack top =</span>  <span class="push">${s.num}</span></div>`;
+    else html += `<div class="eval-step fade-in"><span class="calc">${s.a} ${s.op} ${s.b} = <b>${fmtNum(s.r)}</b></span></div>`;
+  });
+  const display = fmtNum(res.result);
+  html += `<div class="eval-result fade-in"><div class="final-label">Final Result</div><div class="final-value">${display}</div></div>`;
+  return html;
+}
+
+function fmtNum(n) {
+  if (Number.isInteger(n)) return n.toString();
+  return parseFloat(n.toFixed(10)).toString();
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ====================== MAIN LOGIC ======================
+
+function getExpr() {
+  return document.getElementById('exprInput').value.trim();
+}
+
+function setOutput(html) {
+  document.getElementById('output').innerHTML = html;
+}
+
+function setStatus(text, type) {
+  const el = document.getElementById('statusBadge');
+  el.textContent = text;
+  el.style.color = type==='ok' ? 'var(--accent2)' : type==='err' ? 'var(--accent3)' : 'var(--accent)';
+}
+
+function clearOutput() {
+  setOutput(`<div style="color:var(--text-dim);font-size:12px;padding:20px 0;text-align:center;letter-spacing:2px;">— Output cleared —</div>`);
+  setStatus('READY', 'info');
+}
+
+function runPhase(phase) {
+  const expr = getExpr();
+  if (!expr && phase !== 7) {
+    setOutput(`<div class="err-line" style="margin-top:10px;">⚠ Please enter an expression first.</div>`);
+    return;
+  }
+
+  const toks = tokenize(expr);
+  const hasUnk = toks.some(t=>t.type==='UNKNOWN');
+  const synErrors = syntaxCheck(toks);
+  const { postfix: pfArr, steps: pfSteps } = infixToPostfix(toks);
+  const tacInst = generateTAC(pfArr);
+
+  let html = '';
+
+  if (phase === 0) {
+    // Compile all
+    html += `<div class="out-expr-banner" style="margin-bottom:16px;"><span>COMPILING</span>${escHtml(expr)}</div>`;
+    html += renderLexical(toks, expr);
+    if (hasUnk) {
+      html += `<div class="abort-banner fade-in">⛔ ABORTED — Lexical errors found. Cannot continue.</div>`;
+      setStatus('LEXICAL ERROR', 'err');
+    } else {
+      html += renderSyntax(synErrors);
+      if (synErrors.length > 0) {
+        html += `<div class="abort-banner fade-in">⛔ ABORTED — Syntax errors found. Cannot continue.</div>`;
+        setStatus('SYNTAX ERROR', 'err');
+      } else {
+        html += renderPostfix(pfSteps, pfArr);
+        html += renderTAC(tacInst);
+        html += renderEval(toks, pfArr);
+        html += `<div class="completion-banner fade-in">✔ COMPILATION COMPLETE</div>`;
+        setStatus('COMPLETE', 'ok');
+      }
+    }
+  } else if (phase === 1) {
+    html += renderLexical(toks, expr);
+    setStatus('LEXICAL', 'info');
+  } else if (phase === 2) {
+    html += renderLexical(toks, expr);
+    html += renderSyntax(synErrors);
+    setStatus(synErrors.length ? 'SYNTAX ERROR' : 'SYNTAX OK', synErrors.length ? 'err' : 'ok');
+  } else if (phase === 3) {
+    if (hasUnk || synErrors.length) {
+      html += renderLexical(toks, expr);
+      html += renderSyntax(synErrors);
+      html += `<div class="abort-banner fade-in">⛔ Cannot convert — fix errors first.</div>`;
+      setStatus('ERROR', 'err');
+    } else {
+      html += renderPostfix(pfSteps, pfArr);
+      setStatus('POSTFIX DONE', 'ok');
+    }
+  } else if (phase === 4) {
+    if (hasUnk || synErrors.length) {
+      html += renderLexical(toks, expr);
+      html += renderSyntax(synErrors);
+      html += `<div class="abort-banner fade-in">⛔ Cannot generate TAC — fix errors first.</div>`;
+      setStatus('ERROR', 'err');
+    } else {
+      html += renderTAC(tacInst);
+      setStatus('TAC DONE', 'ok');
+    }
+  } else if (phase === 5) {
+    if (hasUnk || synErrors.length) {
+      html += renderLexical(toks, expr);
+      html += renderSyntax(synErrors);
+      html += `<div class="abort-banner fade-in">⛔ Cannot evaluate — fix errors first.</div>`;
+      setStatus('ERROR', 'err');
+    } else {
+      html += renderEval(toks, pfArr);
+      setStatus('EVAL DONE', 'ok');
+    }
+  }
+
+  setOutput(html);
+  document.getElementById('output').scrollTop = 0;
+}
+
+function runTests() {
+  const tests = [
+    "3 + 5 * 2",
+    "a + b * c",
+    "(3 + 5) * 2",
+    "10 / 2 + 3 * 4 - 1",
+    "a + b * (c - d) / e",
+    "2 ^ 3 ^ 2",
+    "3 + * 5",
+    "( 3 + 5",
+    "10 / 0",
+    "3 + 5 * 2 - 8 / 4"
+  ];
+
+  let html = `<div style="font-family:'Orbitron',sans-serif;font-size:13px;color:var(--accent3);letter-spacing:2px;margin-bottom:16px;">⚡ BUILT-IN TEST CASES (${tests.length})</div>`;
+
+  tests.forEach((t, idx) => {
+    const toks = tokenize(t);
+    const hasUnk = toks.some(tok=>tok.type==='UNKNOWN');
+    const synErr = syntaxCheck(toks);
+    const { postfix: pf } = infixToPostfix(toks);
+    const status = hasUnk ? '✘ LEXICAL ERR' : synErr.length ? '✘ SYNTAX ERR' : '✔ OK';
+    const statusColor = (hasUnk || synErr.length) ? 'var(--accent3)' : 'var(--accent2)';
+
+    html += `<div style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:10px 14px;margin-bottom:8px;" class="fade-in">`;
+    html += `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">`;
+    html += `<span style="font-size:10px;color:var(--text-dim);letter-spacing:2px;">TEST ${idx+1}</span>`;
+    html += `<span style="font-size:12px;color:var(--accent);letter-spacing:1px;">${escHtml(t)}</span>`;
+    html += `<span style="font-size:10px;color:${statusColor};letter-spacing:1px;">${status}</span>`;
+    html += `</div>`;
+    if (!hasUnk && !synErr.length) {
+      const hasId = toks.some(t=>t.type==='IDENTIFIER');
+      const evalRes = hasId ? null : evaluate(pf);
+      html += `<div style="font-size:11px;color:var(--text-dim);margin-top:6px;">`;
+      html += `Postfix: <span style="color:var(--text)">${escHtml(pf.join(' '))}</span>`;
+      if (!hasId && evalRes && !evalRes.error) html += `  |  Result: <span style="color:var(--accent2);font-weight:700">${fmtNum(evalRes.result)}</span>`;
+      if (!hasId && evalRes && evalRes.error) html += `  |  <span style="color:var(--accent3)">${evalRes.error}</span>`;
+      if (hasId) html += `  |  <span style="color:var(--accent)">Identifiers — eval skipped</span>`;
+      html += `</div>`;
+    } else {
+      const allErr = [...(hasUnk?['Unknown token']:[]), ...synErr];
+      html += `<div style="font-size:11px;color:var(--accent3);margin-top:6px;">${escHtml(allErr[0])}${allErr.length>1?` (+${allErr.length-1} more)`:''}</div>`;
+    }
+    html += `</div>`;
+  });
+
+  setOutput(html);
+  setStatus(`${tests.length} TESTS`, 'info');
+}
+
+// Enter key support
+document.getElementById('exprInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') runPhase(0);
+});
+</script>
+</body>
+</html>
